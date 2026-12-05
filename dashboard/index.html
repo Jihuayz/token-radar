@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Radar — pre-token protocols ranked by implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>Token Radar</h1>
+      <p class="tag">Which pre-token protocol is worth farming next — and what to do about it.</p>
+    </div>
+    <p class="meta" id="meta">Loading snapshot…</p>
+  </div>
+</header>
+<nav class="tabs wrap" aria-label="Views">
+  <button type="button" id="tab-board" data-view="board">Board</button>
+  <button type="button" id="tab-live" data-view="live">Live tokens</button>
+  <button type="button" id="tab-method" data-view="method">Methodology</button>
+</nav>
+<main class="wrap">
+  <section id="view-board" aria-label="Ranked board">
+    <div class="stats" id="stats"></div>
+    <div class="filters">
+      <label>Category <select id="f-cat"></select></label>
+      <label>Chain <select id="f-chain"></select></label>
+      <label class="check"><input type="checkbox" id="f-watch"> Watchlist only</label>
+      <label>Min TVL ($M) <input type="number" id="f-min" min="0" step="1" placeholder="0"></label>
+      <label class="grow">Search <input type="search" id="f-q" placeholder="name or slug" autocomplete="off"></label>
+      <button type="button" id="f-clear">Clear</button>
+    </div>
+    <p class="count" id="count"></p>
+    <div class="tablewrap">
+      <table id="board">
+        <thead><tr>
+          <th data-sort="rank" class="sortable num">Rank</th>
+          <th>Protocol</th>
+          <th>Category</th>
+          <th>Chains</th>
+          <th data-sort="tvl_usd" class="sortable num">TVL</th>
+          <th data-sort="change_7d" class="sortable num">7d</th>
+          <th data-sort="age_days" class="sortable num">Age</th>
+          <th data-sort="implied_value_usd" class="sortable num">Implied value</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="note">Implied value is this entry’s own claim from the snapshot’s figures — not a market price, and not a prediction that a token will be issued. “Records no token” means the snapshot’s DefiLlama record carries no token for the protocol.</p>
+  </section>
+
+  <section id="view-detail" hidden aria-label="Protocol detail"></section>
+
+  <section id="view-live" hidden aria-label="Live tokens">
+    <h2>Live tokens — already trading</h2>
+    <p class="lede">These protocols already have a token that trades, so they are shown at the market’s own values — market cap and mcap/TVL — and never mixed into the ranked board. They are the comparables the board’s category multiples are computed from.</p>
+    <div class="tablewrap">
+      <table id="live-table">
+        <thead><tr>
+          <th>Protocol</th><th>Category</th><th>Chains</th>
+          <th class="num">TVL</th><th class="num">Market cap</th><th class="num">Mcap / TVL</th><th class="num">7d</th>
+        </tr></thead>
+        <tbody id="live-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="view-method" hidden aria-label="Methodology">
+    <h2>Methodology — model radar-2</h2>
+    <p class="lede">One sealed snapshot of the protocol universe in, one ranked board of pre-token protocols out. No protocol name is ever special-cased: the same formula scores every row.</p>
+    <div class="formula">implied_value_usd = tvl_usd × category_multiple × growth_factor × maturity_factor × chain_factor</div>
+    <dl class="factors">
+      <dt>category_multiple</dt>
+      <dd>The median mcap/TVL of the token-bearing protocols in the same category, computed at runtime from this snapshot — never a hardcoded number, never a name. A category earns its own median with 4+ token-bearing peers; with fewer, its stated sibling group is pooled (vaults with vaults, lenders with lenders, exchanges with exchanges); with still fewer than 4, the global median. Clamped to [0.02, 2.0], so one outlier market cap cannot price the board. The market values a dollar of TVL very differently by business — lending books near 0.13× TVL, DEX books near 0.34×, RWA near 0.27× — and a flat multiple would rank a lender and a DEX as if the market priced them the same. It does not.</dd>
+      <dt>growth_factor</dt>
+      <dd>1 + 0.5 × clamp(change_7d, −60, 120) / 100. A protocol growing 40% in a week scores 1.20×; one shrinking 40% scores 0.80×. A missing 7-day change reads as 0. The clamp matters: the snapshot’s raw 7-day changes run from −73% to +4,448%, and an uncapped spike would let one week’s inflow buy the whole ranking.</dd>
+      <dt>maturity_factor</dt>
+      <dd>0.70 + 0.30 × min(age_days, 1095) / 1095, where age_days is as_of minus listed_at. A protocol that has run three years with no token scores 1.00×; a two-week-old one scores 0.70×. An unknown listing date reads as 365 days.</dd>
+      <dt>chain_factor</dt>
+      <dd>1 + 0.02 × min(chains, 5). A protocol live on five chains scores 1.10×; a single-chain one 1.02×. Reach counts, but only a little — TVL and the market’s own pricing of the category do the real work.</dd>
+    </dl>
+    <h3>Category multiples in this snapshot</h3>
+    <p class="lede">Each category’s multiple, where it came from, and how many token-bearing peers the median was taken over. Global median: <strong id="global-mult">—</strong>.</p>
+    <div class="tablewrap"><table id="mult-table">
+      <thead><tr><th>Category</th><th class="num">Multiple</th><th>Source</th><th class="num">Peers</th></tr></thead>
+      <tbody id="mult-rows"></tbody>
+    </table></div>
+    <h3>Snapshot and caveats</h3>
+    <ul class="caveats">
+      <li>Snapshot as_of <strong id="m-asof">—</strong>, source <span id="m-source">—</span>. Watchlist floor: <strong id="m-floor">—</strong>. The board covers every watchlist protocol plus the 160 strongest pre-token protocols below the floor, by TVL.</li>
+      <li>Pre-token means the snapshot records no token: no market cap, no CoinGecko id, no symbol. The snapshot is DefiLlama’s record, not proof — a protocol on the board may still have a token its record does not carry. This page never says a protocol “has no token”.</li>
+      <li>Farm plans are derived from each protocol’s own record — its category, chains, TVL and age — never from a hand-written list of names. Each step states what it costs and how long it takes.</li>
+      <li>Board rows are sortable by rank, implied value, TVL, 7-day change and age. Click any row for its detail view: every snapshot field, the factor arithmetic, and the farm plan.</li>
+    </ul>
+  </section>
+</main>
+<footer class="wrap">
+  <p id="foot">Token Radar · model radar-2 · static page, no network — every figure on it comes from the snapshot beside it.</p>
+</footer>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
