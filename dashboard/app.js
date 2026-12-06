@@ -257,6 +257,9 @@ function showDetail(slug) {
     var mHold = steps[3].match(/at least ([0-9]+) days/);
     if (mHold) hold = mHold[1] + ' days';
   }
+  var planNote = r.farm_researched
+    ? 'Research-based farm plan — live actions from this protocol’s points program, each with its own cost and time.'
+    : 'Derived from this protocol’s own category, chains, TVL and age — never from a hand-written list of names.';
   var stepsHtml = steps.map(function (s) {
     var p = parseStep(s);
     return '<li>' + esc(p.text) +
@@ -302,7 +305,7 @@ function showDetail(slug) {
     '<p class="plan-sum">' + steps.length + ' steps' +
     (capital ? ' · about ' + capital + ' of capital' : '') +
     (hold ? ' · hold at least ' + hold : '') +
-    '. Derived from this protocol’s own category, chains, TVL and age — never from a hand-written list of names.</p>' +
+    '. ' + planNote + '</p>' +
     (stepsHtml ? '<ol class="steps">' + stepsHtml + '</ol>'
       : '<p class="note">This copy of the data carries no farm plan for this row.</p>');
   $('back').addEventListener('click', function () { go('#/'); });

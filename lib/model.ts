@@ -6,6 +6,8 @@
 // by TVL. A protocol is pre-token when its record carries no token (no market cap,
 // no CoinGecko id, no symbol); protocols whose token already trades are kept apart
 // in the live set and shown at the market's own values, never mixed into the board.
+
+import { createRequire } from 'node:module';
 //
 // Implied value follows only from the snapshot's own figures. No protocol name is
 // ever special-cased: the same function scores every row.
@@ -175,6 +177,8 @@ export interface RadarRow {
   maturity_factor: number;
   chain_factor: number;
   farm_steps: string[];
+  /** True when the farm plan comes from lib/farm-plans.json research; false when it is the template plan. */
+  farm_researched: boolean;
 }
 
 /** A live-token protocol: it already trades, so the board shows the market's own value, not a model's. */
@@ -550,12 +554,87 @@ function secondActionFor(p: SnapshotProtocol, chain: string): string {
   return `Make one more qualifying action inside ${name} in a different week from the first.`;
 }
 
+/** One research-based farm plan: the live actions with their own cost and time, plus a caution when the research says not to farm. */
+export interface FarmPlan {
+  actions: { a: string; c: string; t: string }[];
+  caution: string | null;
+}
+
 /**
- * A protocol's farm plan: six steps, each an action with a cost and a time. The plan
- * is derived from the protocol's own record (category, chains, TVL, age), never from
- * a hand-written list of names.
+ * Research plans by slug, from lib/farm-plans.json (80 slugs, researched live
+ * points programs, 267 actions, 18 cautions). A slug with no plan keeps the
+ * template steps. A file that cannot be read means every slug falls back to
+ * the template steps, so the board never fails on the research file.
+ */
+const FARM_PLANS: Record<string, FarmPlan> = loadFarmPlans();
+
+function loadFarmPlans(): Record<string, FarmPlan> {
+  try {
+    const require = createRequire(import.meta.url);
+    const raw = require('./farm-plans.json') as unknown;
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+    const out: Record<string, FarmPlan> = {};
+    for (const [slug, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) continue;
+      const v = value as Record<string, unknown>;
+      if (!Array.isArray(v.actions)) continue;
+      const actions = v.actions
+        .filter((a): a is Record<string, unknown> => typeof a === 'object' && a !== null && !Array.isArray(a))
+        .map((a) => ({
+          a: typeof a.a === 'string' ? a.a : '',
+          c: typeof a.c === 'string' ? a.c : '',
+          t: typeof a.t === 'string' ? a.t : '',
+        }))
+        .filter((a) => a.a.length > 0);
+      if (actions.length === 0) continue;
+      out[slug] = { actions, caution: typeof v.caution === 'string' ? v.caution : null };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * A protocol's farm plan: each step is an action with a cost and a time. When
+ * lib/farm-plans.json carries a research plan for the slug, the plan's live
+ * actions replace the template's category-derived actions: a fresh-wallet safety
+ * step, the research's caution first when it says not to farm, one step per
+ * researched action with its own cost and time, then the claim check and the
+ * farm log. A slug with no research plan keeps the template plan, derived
+ * from its own record (category, chains, TVL, age), never from a hand-written
+ * list of names.
  */
 export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
+  const plan = FARM_PLANS[p.slug];
+  if (plan !== undefined) {
+    const steps: FarmStep[] = [
+      {
+        text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.`,
+        cost: 'under $3 of gas for the first transaction',
+        time: '5 minutes',
+      },
+    ];
+    if (plan.caution !== null) {
+      steps.push({ text: plan.caution, cost: 'nothing to read', time: 'read before acting' });
+    }
+    for (const a of plan.actions) {
+      steps.push({ text: a.a, cost: a.c, time: a.t });
+    }
+    steps.push(
+      {
+        text: `Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes.`,
+        cost: 'no fee to check, and never pay to claim',
+        time: '10 minutes',
+      },
+      {
+        text: `Write the wallet, the dates and every transaction in a farm log so you can repeat the position or unwind it.`,
+        cost: 'nothing but the log',
+        time: '5 minutes',
+      },
+    );
+    return steps;
+  }
   const chain = chainOf(p);
   const capital = capitalFor(p);
   const hold = holdDaysFor(age);
@@ -634,6 +713,7 @@ export function radarRow(row: BoardRow): RadarRow {
     maturity_factor: row.model.maturity_factor,
     chain_factor: row.model.chain_factor,
     farm_steps: row.farm_steps,
+    farm_researched: FARM_PLANS[row.slug] !== undefined,
   };
 }
 

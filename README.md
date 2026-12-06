@@ -56,6 +56,7 @@ holds fewer than 3 images.
 
 - `main.ts` — entrypoint: reads the snapshot, writes the outputs.
 - `lib/model.ts` — the radar-2 model, the board, the farm plans, the live set.
+- `lib/farm-plans.json` — research-based farm plans by slug (80 slugs, 267 actions, 18 cautions), wired into `lib/model.ts`; a slug with no plan keeps the template steps.
 - `vendor/makefun-board.ts` — make.fun's dossier library, byte for byte the kit's copy.
 - `dashboard/` — the static page (index.html, app.css, app.js), no network.
 - `screenshots/` — three screenshots of the dashboard: the board, a detail view, a filtered view.
